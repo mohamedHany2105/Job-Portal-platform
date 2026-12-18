@@ -7,3 +7,8 @@ export declare class LoginDto {
     email: string;
     password: string;
 }
+export declare class AcceptInvitationDto {
+    fullName: string;
+    token: string;
+    password: string;
+}

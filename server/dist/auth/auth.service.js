@@ -13,6 +13,7 @@ exports.AuthService = void 0;
 const common_1 = require("@nestjs/common");
 const jwt_1 = require("@nestjs/jwt");
 const bcryptjs_1 = require("bcryptjs");
+const node_crypto_1 = require("node:crypto");
 const database_service_1 = require("../database/database.service");
 let AuthService = class AuthService {
     database;
@@ -43,6 +44,35 @@ let AuthService = class AuthService {
             throw new common_1.UnauthorizedException('Email or password is incorrect.');
         }
         return this.issueToken(user);
+    }
+    async acceptInvitation(input) {
+        const passwordHash = await (0, bcryptjs_1.hash)(input.password, 12);
+        const tokenHash = (0, node_crypto_1.createHash)('sha256').update(input.token).digest('hex');
+        try {
+            const user = await this.database.withTransaction(async (client) => {
+                const { rows: invitations } = await client.query(`SELECT id, email, company_id
+           FROM recruiter_invitations
+           WHERE token_hash = $1 AND expires_at > NOW()
+           FOR UPDATE`, [tokenHash]);
+                const invitation = invitations[0];
+                if (!invitation)
+                    throw new common_1.NotFoundException('This invitation is invalid or has expired.');
+                const { rows } = await client.query(`INSERT INTO users (full_name, email, password_hash, role)
+           VALUES ($1, $2, $3, 'recruiter')
+           RETURNING id, full_name, email, role`, [input.fullName.trim(), invitation.email, passwordHash]);
+                await client.query(`INSERT INTO recruiter_members (user_id, company_id, invited_by)
+           VALUES ($1, $2, (SELECT invited_by FROM recruiter_invitations WHERE id = $3))`, [rows[0].id, invitation.company_id, invitation.id]);
+                await client.query('DELETE FROM recruiter_invitations WHERE id = $1', [invitation.id]);
+                return rows[0];
+            });
+            return this.issueToken(user);
+        }
+        catch (error) {
+            if (error.code === '23505') {
+                throw new common_1.ConflictException('An account with this email already exists. Sign in with that account or use another email.');
+            }
+            throw error;
+        }
     }
     issueToken(user) {
         const payload = { sub: user.id, email: user.email, role: user.role };

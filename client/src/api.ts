@@ -40,6 +40,27 @@ export type Application = {
   submitted_at: string
 }
 
+export type RecruiterTeam = {
+  companyName: string
+  isPrimary: boolean
+  members: { id: string; full_name: string; email: string; is_primary: boolean }[]
+  invitations: { id: string; email: string; expires_at: string; created_at: string }[]
+}
+
+export type NewJob = {
+  title: string
+  category: string
+  location: string
+  workplaceType: Job['workplace_type']
+  employmentType: Job['employment_type']
+  experienceLevel: Job['experience_level']
+  salaryMin?: number
+  salaryMax?: number
+  description: string
+  requirements: string[]
+  benefits: string[]
+}
+
 const apiBase = import.meta.env.VITE_API_URL ?? '/api'
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -75,6 +96,20 @@ export const api = {
     }),
   applications: () => request<Application[]>('/applications/mine'),
   recruiterApplications: () => request<Application[]>('/applications'),
+  recruiterJobs: () => request<{ id: string; title: string; status: string; created_at: string; company_name: string }[]>('/jobs/manage'),
+  createJob: (input: NewJob) =>
+    request<Job>('/jobs', { method: 'POST', body: JSON.stringify(input) }),
+  recruiterTeam: () => request<RecruiterTeam>('/recruiter/team'),
+  inviteRecruiter: (email: string) =>
+    request<{ email: string; expires_at: string; token: string }>('/recruiter/invitations', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  acceptRecruiterInvitation: (input: { token: string; fullName: string; password: string }) =>
+    request<{ accessToken: string; user: User }>('/auth/invitations/accept', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
   apply: (input: { jobId: string; name: string; email: string; resumeUrl: string; coverLetter: string }) =>
     request<Application>('/applications', { method: 'POST', body: JSON.stringify(input) }),
   updateApplication: (id: string, status: Application['status']) =>

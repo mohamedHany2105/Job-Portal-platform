@@ -51,7 +51,9 @@ let ApplicationsService = class ApplicationsService {
        FROM applications a
        JOIN jobs j ON j.id = a.job_id
        JOIN companies c ON c.id = j.company_id
-       WHERE j.recruiter_id = $1
+       WHERE c.owner_id = $1 OR EXISTS (
+         SELECT 1 FROM recruiter_members rm WHERE rm.company_id = c.id AND rm.user_id = $1
+       )
        ORDER BY a.submitted_at DESC`, [user.id]);
         return rows;
     }
@@ -59,7 +61,11 @@ let ApplicationsService = class ApplicationsService {
         const { rows } = await this.database.query(`UPDATE applications a
        SET status = $2, updated_at = NOW()
        FROM jobs j
-       WHERE a.id = $1 AND a.job_id = j.id AND j.recruiter_id = $3
+       JOIN companies c ON c.id = j.company_id
+       WHERE a.id = $1 AND a.job_id = j.id
+         AND (c.owner_id = $3 OR EXISTS (
+           SELECT 1 FROM recruiter_members rm WHERE rm.company_id = c.id AND rm.user_id = $3
+         ))
        RETURNING a.id, a.job_id, a.applicant_name, a.applicant_email, a.status, a.updated_at`, [id, status, user.id]);
         if (!rows[0])
             throw new common_1.NotFoundException('Application not found.');

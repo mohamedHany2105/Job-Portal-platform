@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LoginDto = exports.RegisterDto = void 0;
+exports.AcceptInvitationDto = exports.LoginDto = exports.RegisterDto = void 0;
 const class_validator_1 = require("class-validator");
 class RegisterDto {
     fullName;
@@ -48,4 +48,28 @@ __decorate([
     (0, class_validator_1.MinLength)(8),
     __metadata("design:type", String)
 ], LoginDto.prototype, "password", void 0);
+class AcceptInvitationDto {
+    fullName;
+    token;
+    password;
+}
+exports.AcceptInvitationDto = AcceptInvitationDto;
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(2),
+    (0, class_validator_1.MaxLength)(120),
+    __metadata("design:type", String)
+], AcceptInvitationDto.prototype, "fullName", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(64),
+    (0, class_validator_1.MaxLength)(64),
+    __metadata("design:type", String)
+], AcceptInvitationDto.prototype, "token", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(8),
+    (0, class_validator_1.MaxLength)(72),
+    __metadata("design:type", String)
+], AcceptInvitationDto.prototype, "password", void 0);
 //# sourceMappingURL=auth.dto.js.map

@@ -1,6 +1,6 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { AcceptInvitationDto, LoginDto, RegisterDto } from './auth.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -14,5 +14,10 @@ export class AuthController {
   @Post('login')
   login(@Body() input: LoginDto) {
     return this.auth.login(input);
+  }
+
+  @Post('invitations/accept')
+  acceptInvitation(@Body() input: AcceptInvitationDto) {
+    return this.auth.acceptInvitation(input);
   }
 }

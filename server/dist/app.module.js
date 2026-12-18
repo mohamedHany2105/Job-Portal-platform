@@ -13,12 +13,20 @@ const applications_module_1 = require("./applications/applications.module");
 const auth_module_1 = require("./auth/auth.module");
 const database_module_1 = require("./database/database.module");
 const jobs_module_1 = require("./jobs/jobs.module");
+const team_module_1 = require("./recruiter/team.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
 exports.AppModule = AppModule = __decorate([
     (0, common_1.Module)({
-        imports: [config_1.ConfigModule.forRoot({ isGlobal: true }), database_module_1.DatabaseModule, auth_module_1.AuthModule, jobs_module_1.JobsModule, applications_module_1.ApplicationsModule],
+        imports: [
+            config_1.ConfigModule.forRoot({ isGlobal: true }),
+            database_module_1.DatabaseModule,
+            auth_module_1.AuthModule,
+            jobs_module_1.JobsModule,
+            applications_module_1.ApplicationsModule,
+            team_module_1.TeamModule,
+        ],
     })
 ], AppModule);
 //# sourceMappingURL=app.module.js.map

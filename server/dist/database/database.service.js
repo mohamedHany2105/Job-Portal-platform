@@ -39,6 +39,22 @@ let DatabaseService = class DatabaseService {
     query(text, values = []) {
         return this.pool.query(text, values);
     }
+    async withTransaction(work) {
+        const client = await this.pool.connect();
+        try {
+            await client.query('BEGIN');
+            const result = await work(client);
+            await client.query('COMMIT');
+            return result;
+        }
+        catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        }
+        finally {
+            client.release();
+        }
+    }
     async onModuleDestroy() {
         await this.pool.end();
     }

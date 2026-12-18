@@ -14,6 +14,10 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.JobsController = void 0;
 const common_1 = require("@nestjs/common");
+const jwt_auth_guard_1 = require("../auth/jwt-auth.guard");
+const roles_decorator_1 = require("../auth/roles.decorator");
+const roles_guard_1 = require("../auth/roles.guard");
+const jobs_dto_1 = require("./jobs.dto");
 const jobs_service_1 = require("./jobs.service");
 let JobsController = class JobsController {
     jobs;
@@ -22,6 +26,12 @@ let JobsController = class JobsController {
     }
     findAll(filters) {
         return this.jobs.findAll(filters);
+    }
+    findForRecruiter(request) {
+        return this.jobs.findForRecruiter(request.user);
+    }
+    create(input, request) {
+        return this.jobs.create(input, request.user);
     }
     async findOne(id) {
         const job = await this.jobs.findOne(id);
@@ -38,6 +48,25 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], JobsController.prototype, "findAll", null);
+__decorate([
+    (0, common_1.Get)('manage'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)('recruiter'),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], JobsController.prototype, "findForRecruiter", null);
+__decorate([
+    (0, common_1.Post)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)('recruiter'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [jobs_dto_1.CreateJobDto, Object]),
+    __metadata("design:returntype", void 0)
+], JobsController.prototype, "create", null);
 __decorate([
     (0, common_1.Get)(':id'),
     __param(0, (0, common_1.Param)('id')),

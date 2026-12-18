@@ -13,6 +13,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "db:setup": "node -r dotenv/config -e \"const fs=require('fs');const pg=require('pg');const p=new pg.Pool({connectionString:process.env.DATABASE_URL});p.query(fs.readFileSync('../database/schema.sql','utf8')).then(()=>console.log('Schema applied')).finally(()=>p.end())\"",
+    "db:migrate:recruiter-team": "node -r dotenv/config scripts/migrate-recruiter-team.cjs",
     "db:seed": "node -r dotenv/config scripts/seed.cjs",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",

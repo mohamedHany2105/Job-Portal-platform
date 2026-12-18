@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   ArrowDownUp, ArrowLeft, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown, ChevronRight,
-  Clock3, Compass, Filter, MapPin, Search, SlidersHorizontal, Sparkles, X,
+  Clock3, Compass, Filter, MapPin, Plus, Search, SlidersHorizontal, Sparkles, Users, X,
 } from 'lucide-react'
-import { api, type Application, type Job, type User } from './api'
+import { api, type Application, type Job, type NewJob, type RecruiterTeam, type User } from './api'
 import { demoJobs } from './demo-jobs'
 import './launchboard.css'
+import './recruiter.css'
 
 type View = 'jobs' | 'applications' | 'recruiter'
-type Modal = 'auth' | 'apply' | null
+type Modal = 'auth' | 'apply' | 'create-job' | 'invite-accept' | null
 type AuthMode = 'login' | 'register'
 type Filters = { search: string; location: string; type: string; category: string; experience: string }
 
@@ -52,9 +53,21 @@ function App() {
   const [authMode, setAuthMode] = useState<AuthMode>('login')
   const [pendingJob, setPendingJob] = useState<Job | null>(null)
   const [applications, setApplications] = useState<Application[]>([])
+  const [recruiterTeam, setRecruiterTeam] = useState<RecruiterTeam | null>(null)
+  const [recruiterJobs, setRecruiterJobs] = useState<{ id: string; title: string; status: string; created_at: string; company_name: string }[]>([])
+  const [invitationLink, setInvitationLink] = useState('')
+  const [invitationToken, setInvitationToken] = useState('')
+  const [inviting, setInviting] = useState(false)
   const [toast, setToast] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
+
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get('invite')
+    if (!token) return
+    setInvitationToken(token)
+    setModal('invite-accept')
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -116,8 +129,18 @@ function App() {
     }
     setView(target)
     try {
-      const result = target === 'recruiter' ? await api.recruiterApplications() : await api.applications()
-      setApplications(result)
+      if (target === 'recruiter') {
+        const [result, team, recruiterJobList] = await Promise.all([
+          api.recruiterApplications(),
+          api.recruiterTeam(),
+          api.recruiterJobs(),
+        ])
+        setApplications(result)
+        setRecruiterTeam(team)
+        setRecruiterJobs(recruiterJobList)
+      } else {
+        setApplications(await api.applications())
+      }
     } catch (error) {
       setApplications([])
       setToast(error instanceof Error ? error.message : 'Could not load applications.')
@@ -189,12 +212,111 @@ function App() {
     }
   }
 
+  async function createJob(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const splitLines = (value: FormDataEntryValue | null) =>
+      String(value ?? '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean)
+    const input: NewJob = {
+      title: String(data.get('title') ?? ''),
+      category: String(data.get('category') ?? ''),
+      location: String(data.get('location') ?? ''),
+      workplaceType: String(data.get('workplaceType') ?? '') as Job['workplace_type'],
+      employmentType: String(data.get('employmentType') ?? '') as Job['employment_type'],
+      experienceLevel: String(data.get('experienceLevel') ?? '') as Job['experience_level'],
+      salaryMin: data.get('salaryMin') ? Number(data.get('salaryMin')) : undefined,
+      salaryMax: data.get('salaryMax') ? Number(data.get('salaryMax')) : undefined,
+      description: String(data.get('description') ?? ''),
+      requirements: splitLines(data.get('requirements')),
+      benefits: splitLines(data.get('benefits')),
+    }
+    setSubmitting(true)
+    try {
+      const created = await api.createJob(input)
+      const result = await api.jobs('')
+      setJobs(result)
+      setSelectedJob(result.find((job) => job.id === created.id) ?? result[0] ?? null)
+      setApiOnline(true)
+      setFilters(emptyFilters)
+      setModal(null)
+      setToast('Job published successfully.')
+      event.currentTarget.reset()
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Unable to publish this job.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function inviteRecruiter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const email = String(new FormData(event.currentTarget).get('email') ?? '')
+    setInviting(true)
+    try {
+      const invitation = await api.inviteRecruiter(email)
+      const url = new URL(window.location.href)
+      url.search = ''
+      url.searchParams.set('invite', invitation.token)
+      setInvitationLink(url.toString())
+      event.currentTarget.reset()
+      setToast('Invitation created. Copy and share the link with your teammate.')
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Unable to create invitation.')
+    } finally {
+      setInviting(false)
+    }
+  }
+
+  async function copyInvitationLink() {
+    try {
+      await navigator.clipboard.writeText(invitationLink)
+      setToast('Invitation link copied.')
+    } catch {
+      setToast('Could not copy the link. Select and copy it manually.')
+    }
+  }
+
+  async function acceptInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    setSubmitting(true)
+    try {
+      const result = await api.acceptRecruiterInvitation({
+        token: invitationToken,
+        fullName: String(data.get('fullName') ?? ''),
+        password: String(data.get('password') ?? ''),
+      })
+      localStorage.setItem('launchboard-token', result.accessToken)
+      localStorage.setItem('launchboard-user', JSON.stringify(result.user))
+      setUser(result.user)
+      setView('recruiter')
+      setModal(null)
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`)
+      setToast(`Welcome to the team, ${result.user.full_name.split(' ')[0]}.`)
+      const [applicationsResult, team, recruiterJobList] = await Promise.all([
+        api.recruiterApplications(),
+        api.recruiterTeam(),
+        api.recruiterJobs(),
+      ])
+      setApplications(applicationsResult)
+      setRecruiterTeam(team)
+      setRecruiterJobs(recruiterJobList)
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Unable to accept this invitation.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   function signOut() {
     localStorage.removeItem('launchboard-token')
     localStorage.removeItem('launchboard-user')
     setUser(null)
     setView('jobs')
     setApplications([])
+    setRecruiterTeam(null)
+    setRecruiterJobs([])
+    setInvitationLink('')
     setToast('You have signed out.')
   }
 
@@ -313,8 +435,28 @@ function App() {
         </>
       ) : (
         <main className="dashboard-wrap">
-          <div className="dashboard-heading"><button className="back-link" onClick={() => setView('jobs')}><ArrowLeft size={15} /> Back to jobs</button><div className="eyebrow muted-eyebrow">{view === 'recruiter' ? 'RECRUITER DESK' : 'YOUR JOURNEY'}</div><h1>{view === 'recruiter' ? 'Applications, at a glance.' : 'Your next move.'}</h1><p>{view === 'recruiter' ? 'A thoughtful review starts here.' : 'Every application, all in one place.'}</p></div>
-          {applications.length === 0 ? <div className="dashboard-empty"><div className="empty-icon"><BriefcaseBusiness size={22} /></div><h2>{view === 'recruiter' ? 'No applications to review' : 'Your story starts with one application'}</h2><p>{view === 'recruiter' ? 'When someone applies to one of your roles, they will show up here.' : 'Explore open roles and keep track of every application here.'}</p><button className="button button-dark" onClick={() => setView('jobs')}>Explore open roles <ArrowUpRight size={15} /></button></div> : (
+          <div className="dashboard-heading"><button className="back-link" onClick={() => setView('jobs')}><ArrowLeft size={15} /> Back to jobs</button><div className="eyebrow muted-eyebrow">{view === 'recruiter' ? 'RECRUITER DESK' : 'YOUR JOURNEY'}</div><h1>{view === 'recruiter' ? 'Build your team. Find your next hire.' : 'Your next move.'}</h1><p>{view === 'recruiter' ? 'Manage your company’s roles, teammates, and applicants.' : 'Every application, all in one place.'}</p></div>
+          {view === 'recruiter' && <>
+            <section className="recruiter-toolbar">
+              <div><span className="eyebrow muted-eyebrow">{recruiterTeam?.companyName ?? 'YOUR COMPANY'}</span><strong>{recruiterJobs.length} open {recruiterJobs.length === 1 ? 'role' : 'roles'} · {recruiterTeam?.members.length ?? 0} recruiters</strong></div>
+              <button className="button button-dark" onClick={() => setModal('create-job')}><Plus size={16} /> Add a job</button>
+            </section>
+            <section className="recruiter-panels">
+              <div className="recruiter-panel">
+                <div className="recruiter-panel-heading"><div><div className="eyebrow muted-eyebrow">HIRING</div><h2>Company jobs</h2></div><span>{recruiterJobs.length}</span></div>
+                {recruiterJobs.length ? recruiterJobs.map((job) => <article className="team-list-row" key={job.id}><BriefcaseBusiness size={16} /><div><strong>{job.title}</strong><span>{job.company_name} · {timeAgo(job.created_at)}</span></div><span className={`job-status status-${job.status}`}>{job.status}</span></article>) : <p className="team-empty">No jobs yet. Add a role to start hiring.</p>}
+              </div>
+              <div className="recruiter-panel">
+                <div className="recruiter-panel-heading"><div><div className="eyebrow muted-eyebrow">YOUR CREW</div><h2>Recruiters</h2></div><Users size={18} /></div>
+                {recruiterTeam?.members.map((member) => <article className="team-list-row" key={member.id}><span className="applicant-avatar">{initials(member.full_name)}</span><div><strong>{member.full_name}{member.id === user?.id ? ' (you)' : ''}</strong><span>{member.email}</span></div>{member.is_primary && <span className="job-status">Primary</span>}</article>)}
+                {recruiterTeam?.invitations.map((invitation) => <article className="team-list-row invitation-row" key={invitation.id}><Clock3 size={15} /><div><strong>{invitation.email}</strong><span>Invitation pending · expires {new Date(invitation.expires_at).toLocaleDateString()}</span></div></article>)}
+                {recruiterTeam?.isPrimary && <form className="invite-form" onSubmit={(event) => void inviteRecruiter(event)}><label>Invite a teammate<input type="email" name="email" placeholder="teammate@company.com" required /></label><button className="button button-dark" type="submit" disabled={inviting}>{inviting ? 'Creating...' : 'Create invite'}</button></form>}
+                {invitationLink && <div className="invite-link-box"><p>Share this one-time link with your teammate. It expires in 7 days.</p><input aria-label="Recruiter invitation link" readOnly value={invitationLink} /><button className="text-button" onClick={() => void copyInvitationLink()}>Copy invite link</button></div>}
+                {!recruiterTeam?.isPrimary && <p className="team-empty">Ask your primary recruiter to invite additional teammates.</p>}
+              </div>
+            </section>
+          </>}
+          {applications.length === 0 ? <div className="dashboard-empty"><div className="empty-icon"><BriefcaseBusiness size={22} /></div><h2>{view === 'recruiter' ? 'No applications to review' : 'Your story starts with one application'}</h2><p>{view === 'recruiter' ? 'When someone applies to one of your company’s roles, they will show up here.' : 'Explore open roles and keep track of every application here.'}</p><button className="button button-dark" onClick={() => setView('jobs')}>Explore open roles <ArrowUpRight size={15} /></button></div> : (
             <div className="applications-table-wrap"><div className="applications-table-head"><span>{applications.length} applications</span><button className="sort-button"><Filter size={14} /> Latest first</button></div>{applications.map((application) => <article className="application-row" key={application.id}><div className="applicant-avatar">{initials(application.applicant_name)}</div><div className="application-person"><strong>{application.applicant_name}</strong><span>{application.applicant_email}</span></div><div className="application-role"><strong>{application.job_title}</strong><span>{application.company_name} · {new Date(application.submitted_at).toLocaleDateString()}</span></div>{view === 'recruiter' && application.resume_url && <a className="resume-link" href={application.resume_url} target="_blank" rel="noreferrer">Resume <ArrowUpRight size={13} /></a>}{view === 'recruiter' ? <label className={`status-select status-${application.status.toLowerCase().replaceAll(' ', '-')}`}><select aria-label={`Update status for ${application.applicant_name}`} value={application.status} onChange={(event) => void changeStatus(application.id, event.target.value as Application['status'])}>{statuses.map((status) => <option key={status}>{status}</option>)}</select><ChevronDown size={13} /></label> : <span className={`status-pill status-${application.status.toLowerCase().replaceAll(' ', '-')}`}>{application.status}</span>}</article>)}</div>
           )}
         </main>
@@ -322,7 +464,7 @@ function App() {
 
       {modal && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null) }}>
         <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-          <button className="modal-close icon-button" aria-label="Close dialog" onClick={() => { setModal(null); setPendingJob(null) }}><X size={18} /></button>
+          <button className="modal-close icon-button" aria-label="Close dialog" onClick={() => { setModal(null); setPendingJob(null); if (invitationToken) window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`); setInvitationToken('') }}><X size={18} /></button>
           <div className="modal-brand"><span className="brand-mark"><Compass size={17} /></span> launchboard<span className="brand-period">.</span></div>
           {modal === 'auth' ? <>
             <div className="eyebrow muted-eyebrow">{authMode === 'login' ? 'WELCOME BACK' : 'A GOOD PLACE TO BEGIN'}</div>
@@ -335,7 +477,7 @@ function App() {
               <button className="button button-dark form-submit" type="submit">{authMode === 'login' ? 'Sign in' : 'Create account'} <ArrowUpRight size={16} /></button>
             </form>
             <p className="modal-switch">{authMode === 'login' ? 'New around here?' : 'Already have an account?'} <button className="text-button" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Create account' : 'Sign in'}</button></p>
-          </> : <>
+          </> : modal === 'apply' ? <>
             <div className="eyebrow muted-eyebrow">LET’S MAKE AN INTRODUCTION</div>
             <h2 id="modal-title">Apply to {selectedJob?.company_name}.</h2>
             <p className="modal-copy">{selectedJob?.title} · {selectedJob?.location}</p>
@@ -345,6 +487,32 @@ function App() {
               <label>Resume URL<input name="resumeUrl" type="url" placeholder="https://…" required /></label>
               <label>Cover letter <span className="optional-label">Optional</span><textarea name="coverLetter" rows={4} maxLength={5000} placeholder="A few words about what makes this role interesting to you…" /></label>
               <button className="button button-dark form-submit" disabled={submitting} type="submit">{submitting ? 'Sending...' : 'Submit application'} {submitting ? <Clock3 size={15} /> : <ArrowUpRight size={16} />}</button>
+            </form>
+          </> : modal === 'create-job' ? <>
+            <div className="eyebrow muted-eyebrow">A NEW OPPORTUNITY</div>
+            <h2 id="modal-title">Add a job.</h2>
+            <p className="modal-copy">This role will be published immediately and visible to job seekers.</p>
+            <form className="form-stack" onSubmit={(event) => void createJob(event)}>
+              <label>Job title<input name="title" minLength={3} maxLength={160} required placeholder="e.g. Product Designer" /></label>
+              <label>Category<input name="category" maxLength={80} required placeholder="e.g. Design" /></label>
+              <label>Location<input name="location" maxLength={160} required placeholder="City, country or Remote" /></label>
+              <label>Workplace type<select name="workplaceType" required><option>Remote</option><option>Hybrid</option><option>On-site</option></select></label>
+              <label>Employment type<select name="employmentType" required><option>Full-Time</option><option>Part-Time</option><option>Contract</option><option>Internship</option></select></label>
+              <label>Experience level<select name="experienceLevel" required><option>Entry Level</option><option>Mid Level</option><option>Senior Level</option><option>Lead</option></select></label>
+              <div className="salary-inputs"><label>Minimum salary<input name="salaryMin" type="number" min="0" max="10000000" step="1" placeholder="Optional" /></label><label>Maximum salary<input name="salaryMax" type="number" min="0" max="10000000" step="1" placeholder="Optional" /></label></div>
+              <label>Description<textarea name="description" rows={5} minLength={20} maxLength={10000} required placeholder="Describe the role and what the successful candidate will work on." /></label>
+              <label>Requirements <span className="optional-label">One per line</span><textarea name="requirements" rows={3} placeholder="Relevant experience&#10;Skills and qualifications" /></label>
+              <label>Benefits <span className="optional-label">One per line</span><textarea name="benefits" rows={3} placeholder="Health coverage&#10;Flexible working" /></label>
+              <button className="button button-dark form-submit" disabled={submitting} type="submit">{submitting ? 'Publishing...' : 'Publish job'} <ArrowUpRight size={16} /></button>
+            </form>
+          </> : <>
+            <div className="eyebrow muted-eyebrow">YOUR TEAM IS GROWING</div>
+            <h2 id="modal-title">Join the recruiter team.</h2>
+            <p className="modal-copy">Set up your recruiter account to collaborate on your company’s jobs and applicants. Use the email address that received this invite.</p>
+            <form className="form-stack" onSubmit={(event) => void acceptInvitation(event)}>
+              <label>Full name<input name="fullName" autoComplete="name" minLength={2} maxLength={120} required placeholder="Your name" /></label>
+              <label>Password<input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required placeholder="At least 8 characters" /></label>
+              <button className="button button-dark form-submit" disabled={submitting} type="submit">{submitting ? 'Joining...' : 'Accept invitation'} <ArrowUpRight size={16} /></button>
             </form>
           </>}
         </section>

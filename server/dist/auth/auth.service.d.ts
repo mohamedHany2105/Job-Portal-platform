@@ -1,6 +1,6 @@
 import { JwtService } from '@nestjs/jwt';
 import { DatabaseService } from '../database/database.service';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { AcceptInvitationDto, LoginDto, RegisterDto } from './auth.dto';
 export declare class AuthService {
     private readonly database;
     private readonly jwt;
@@ -15,6 +15,15 @@ export declare class AuthService {
         };
     }>;
     login(input: LoginDto): Promise<{
+        accessToken: string;
+        user: {
+            id: string;
+            full_name: string;
+            email: string;
+            role: "job_seeker" | "recruiter";
+        };
+    }>;
+    acceptInvitation(input: AcceptInvitationDto): Promise<{
         accessToken: string;
         user: {
             id: string;

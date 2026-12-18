@@ -53,6 +53,44 @@ let JobsService = class JobsService {
        WHERE j.id = $1 AND j.status = 'published'`, [id]);
         return rows[0] ?? null;
     }
+    async findForRecruiter(user) {
+        const { rows } = await this.database.query(`SELECT j.id, j.title, j.status, j.created_at, c.name AS company_name
+       FROM jobs j
+       JOIN companies c ON c.id = j.company_id
+       WHERE c.owner_id = $1 OR EXISTS (
+         SELECT 1 FROM recruiter_members rm WHERE rm.company_id = c.id AND rm.user_id = $1
+       )
+       ORDER BY j.created_at DESC`, [user.id]);
+        return rows;
+    }
+    async create(input, user) {
+        if (input.salaryMin !== undefined && input.salaryMax !== undefined && input.salaryMin > input.salaryMax) {
+            throw new common_1.BadRequestException('Minimum salary cannot exceed maximum salary.');
+        }
+        const { rows: companies } = await this.database.query(`SELECT c.id
+       FROM companies c
+       WHERE c.owner_id = $1 OR EXISTS (
+         SELECT 1 FROM recruiter_members rm WHERE rm.company_id = c.id AND rm.user_id = $1
+       )
+       ORDER BY (c.owner_id = $1) DESC
+       LIMIT 1`, [user.id]);
+        if (!companies[0]) {
+            throw new common_1.ForbiddenException('Your recruiter account is not associated with a company.');
+        }
+        const { rows } = await this.database.query(`INSERT INTO jobs
+         (company_id, recruiter_id, title, category, location, workplace_type, employment_type,
+          experience_level, salary_min, salary_max, description, requirements, benefits, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'published')
+       RETURNING id, title, category, location, workplace_type, employment_type, experience_level,
+         salary_min, salary_max, description, requirements, benefits, created_at`, [
+            companies[0].id, user.id, input.title.trim(), input.category.trim(), input.location.trim(),
+            input.workplaceType, input.employmentType, input.experienceLevel,
+            input.salaryMin ?? null, input.salaryMax ?? null, input.description.trim(),
+            input.requirements.map((item) => item.trim()).filter(Boolean),
+            input.benefits.map((item) => item.trim()).filter(Boolean),
+        ]);
+        return { ...rows[0], company_id: companies[0].id };
+    }
 };
 exports.JobsService = JobsService;
 exports.JobsService = JobsService = __decorate([

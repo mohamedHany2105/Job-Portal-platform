@@ -1,5 +1,5 @@
 import { AuthService } from './auth.service';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { AcceptInvitationDto, LoginDto, RegisterDto } from './auth.dto';
 export declare class AuthController {
     private readonly auth;
     constructor(auth: AuthService);
@@ -13,6 +13,15 @@ export declare class AuthController {
         };
     }>;
     login(input: LoginDto): Promise<{
+        accessToken: string;
+        user: {
+            id: string;
+            full_name: string;
+            email: string;
+            role: "job_seeker" | "recruiter";
+        };
+    }>;
+    acceptInvitation(input: AcceptInvitationDto): Promise<{
         accessToken: string;
         user: {
             id: string;

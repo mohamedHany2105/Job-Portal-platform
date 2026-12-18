@@ -27,6 +27,9 @@ let AuthController = class AuthController {
     login(input) {
         return this.auth.login(input);
     }
+    acceptInvitation(input) {
+        return this.auth.acceptInvitation(input);
+    }
 };
 exports.AuthController = AuthController;
 __decorate([
@@ -43,6 +46,13 @@ __decorate([
     __metadata("design:paramtypes", [auth_dto_1.LoginDto]),
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "login", null);
+__decorate([
+    (0, common_1.Post)('invitations/accept'),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [auth_dto_1.AcceptInvitationDto]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "acceptInvitation", null);
 exports.AuthController = AuthController = __decorate([
     (0, common_1.Controller)('auth'),
     __metadata("design:paramtypes", [auth_service_1.AuthService])
