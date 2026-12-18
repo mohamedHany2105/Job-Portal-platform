@@ -41,6 +41,10 @@ function initials(name: string) {
   return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
 }
 
+function readInvitationToken() {
+  return new URLSearchParams(window.location.search).get('invite') ?? ''
+}
+
 function App() {
   const [view, setView] = useState<View>('jobs')
   const [filters, setFilters] = useState<Filters>(emptyFilters)
@@ -49,25 +53,18 @@ function App() {
   const [loadingJobs, setLoadingJobs] = useState(true)
   const [apiOnline, setApiOnline] = useState(false)
   const [user, setUser] = useState<User | null>(readStoredUser)
-  const [modal, setModal] = useState<Modal>(null)
+  const [modal, setModal] = useState<Modal>(() => readInvitationToken() ? 'invite-accept' : null)
   const [authMode, setAuthMode] = useState<AuthMode>('login')
   const [pendingJob, setPendingJob] = useState<Job | null>(null)
   const [applications, setApplications] = useState<Application[]>([])
   const [recruiterTeam, setRecruiterTeam] = useState<RecruiterTeam | null>(null)
   const [recruiterJobs, setRecruiterJobs] = useState<{ id: string; title: string; status: string; created_at: string; company_name: string }[]>([])
   const [invitationLink, setInvitationLink] = useState('')
-  const [invitationToken, setInvitationToken] = useState('')
+  const [invitationToken, setInvitationToken] = useState(readInvitationToken)
   const [inviting, setInviting] = useState(false)
   const [toast, setToast] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
-
-  useEffect(() => {
-    const token = new URLSearchParams(window.location.search).get('invite')
-    if (!token) return
-    setInvitationToken(token)
-    setModal('invite-accept')
-  }, [])
 
   useEffect(() => {
     let active = true
@@ -214,7 +211,8 @@ function App() {
 
   async function createJob(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const data = new FormData(form)
     const splitLines = (value: FormDataEntryValue | null) =>
       String(value ?? '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean)
     const input: NewJob = {
@@ -240,7 +238,7 @@ function App() {
       setFilters(emptyFilters)
       setModal(null)
       setToast('Job published successfully.')
-      event.currentTarget.reset()
+      form.reset()
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Unable to publish this job.')
     } finally {
@@ -250,7 +248,8 @@ function App() {
 
   async function inviteRecruiter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const email = String(new FormData(event.currentTarget).get('email') ?? '')
+    const form = event.currentTarget
+    const email = String(new FormData(form).get('email') ?? '')
     setInviting(true)
     try {
       const invitation = await api.inviteRecruiter(email)
@@ -258,7 +257,7 @@ function App() {
       url.search = ''
       url.searchParams.set('invite', invitation.token)
       setInvitationLink(url.toString())
-      event.currentTarget.reset()
+      form.reset()
       setToast('Invitation created. Copy and share the link with your teammate.')
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Unable to create invitation.')
@@ -292,15 +291,20 @@ function App() {
       setView('recruiter')
       setModal(null)
       window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`)
+      setInvitationToken('')
       setToast(`Welcome to the team, ${result.user.full_name.split(' ')[0]}.`)
-      const [applicationsResult, team, recruiterJobList] = await Promise.all([
-        api.recruiterApplications(),
-        api.recruiterTeam(),
-        api.recruiterJobs(),
-      ])
-      setApplications(applicationsResult)
-      setRecruiterTeam(team)
-      setRecruiterJobs(recruiterJobList)
+      try {
+        const [applicationsResult, team, recruiterJobList] = await Promise.all([
+          api.recruiterApplications(),
+          api.recruiterTeam(),
+          api.recruiterJobs(),
+        ])
+        setApplications(applicationsResult)
+        setRecruiterTeam(team)
+        setRecruiterJobs(recruiterJobList)
+      } catch {
+        setToast('You joined the team, but recruiter data could not be loaded. Open the recruiter desk to retry.')
+      }
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Unable to accept this invitation.')
     } finally {
