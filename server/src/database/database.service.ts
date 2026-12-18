@@ -3,10 +3,34 @@ import { Pool, QueryResult, QueryResultRow } from 'pg';
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
-  private readonly pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
-  });
+  private readonly pool: Pool;
+
+  constructor() {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+      throw new Error('DATABASE_URL is required. Set it in server/.env before starting the server.');
+    }
+
+    let databaseUrl: URL;
+    try {
+      databaseUrl = new URL(connectionString);
+    } catch {
+      throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL.');
+    }
+
+    if (
+      !['postgres:', 'postgresql:'].includes(databaseUrl.protocol) ||
+      !databaseUrl.username ||
+      !databaseUrl.password
+    ) {
+      throw new Error('DATABASE_URL must include a PostgreSQL username and password.');
+    }
+
+    this.pool = new Pool({
+      connectionString,
+      ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+    });
+  }
 
   query<T extends QueryResultRow = QueryResultRow>(
     text: string,
